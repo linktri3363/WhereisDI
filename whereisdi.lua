@@ -1,7 +1,7 @@
 _addon.name = 'WhereisDI'
 _addon.author = 'Kosumi (Asura), fixes by Linktri (Asura)'
 _addon.commands = {'whereisdi','di'}
-_addon.version = '1.7'
+_addon.version = '1.8'
 _addon.language = 'English'
 
 require('luau')
@@ -63,6 +63,7 @@ if not MODES[settings.display] then
 end
 
 hud.init(settings.hud, function() config.save(settings) end)
+hud.dyna_enabled(settings.dyna)
 
 local location
 local location_timestamp = 0
@@ -71,6 +72,9 @@ local last_timer_update = 0
 local last_upload = {}  -- [code] = os.time() of last upload
 local last_known      -- last real DI location text, to spot changes
 local popup_until = 0 -- popup mode: hide the display after this time
+local dyna_open = {}  -- [zone name] = true for Dynamis zones open at the last check
+local dyna_fetched = 0
+local DYNA_STALE = 600 -- keep showing the last good Dynamis data this long after a failed check
 
 local function popup_length()
     return math.max(1, tonumber(settings.popup_seconds) or 30)
@@ -100,6 +104,34 @@ local function server_supported()
     return server_id ~= nil and type(res.servers[server_id]) == 'table' and res.servers[server_id].name ~= nil, server_id
 end
 
+-- Fetches the Dynamis schedule. Returns true if a zone has just opened.
+local function refresh_dyna()
+    local zones, err = api.get_dyna()
+    local now = os.time()
+    if not zones then
+        if now - dyna_fetched > DYNA_STALE then
+            hud.set_dyna(nil, now, err)
+        end
+        return false
+    end
+
+    dyna_fetched = now
+    hud.set_dyna(zones, now)
+
+    local newly_open = false
+    local open = {}
+    for _, zone in ipairs(zones) do
+        if zone.status == 'open' then
+            open[zone.name] = true
+            if not dyna_open[zone.name] then
+                newly_open = true
+            end
+        end
+    end
+    dyna_open = open
+    return newly_open
+end
+
 local function refresh_location()
     local ok, server_id = server_supported()
     if not ok then
@@ -113,8 +145,18 @@ local function refresh_location()
 
     -- A new zone or a change of status ("starting soon" -> "in progress") counts as a change.
     -- Errors and "unknown" don't, so a brief server hiccup won't pop the display up.
+    local changed = false
     if hud.is_location(loc) and loc ~= last_known then
         last_known = loc
+        changed = true
+    end
+
+    -- A Dynamis [D] zone opening also counts as a change.
+    if settings.dyna and refresh_dyna() then
+        changed = true
+    end
+
+    if changed then
         popup()
     end
 end
@@ -265,6 +307,30 @@ windower.register_event('addon command', function(command, ...)
             log("Background checks: everywhere, once a minute.")
             last_refresh = 0
         end
+    elseif command == 'dyna' or command == 'dynamis' then
+        local arg = args[1] and args[1]:lower()
+        if arg == 'on' or arg == 'off' then
+            settings.dyna = (arg == 'on')
+            config.save(settings)
+            hud.dyna_enabled(settings.dyna)
+            if settings.dyna then
+                refresh_dyna()
+            end
+            log("Dynamis [D] on the display: " .. arg .. ".")
+        else
+            local zones, err = api.get_dyna()
+            if not zones then
+                log(err)
+            else
+                for _, zone in ipairs(zones) do
+                    local line = zone.name .. ": " .. zone.message
+                    if zone.status == 'open' and zone.open_minutes then
+                        line = line .. (" (open %d min)"):format(zone.open_minutes)
+                    end
+                    log(line)
+                end
+            end
+        end
     elseif command == 'size' then
         if not hud.size(args[1]) then
             log("Usage: //di size <6-24>")
@@ -280,7 +346,7 @@ windower.register_event('addon command', function(command, ...)
         end
     elseif command == 'help' then
         log("Whereisdi by Kosumi (Asura)")
-        log("Usage: //whereisdi or //di (send, mireu, popup, show, hide, town, size, font, pos)")
+        log("Usage: //whereisdi or //di (send, mireu, dyna, popup, show, hide, town, size, font, pos)")
         log("  (none): //di by itself will show lastest known DI information")
         log("  send: toggle sending unity data to help other users")
         log("  mireu: get last known mireu pop time")
@@ -288,6 +354,8 @@ windower.register_event('addon command', function(command, ...)
         log("  show: keep the display on screen all the time")
         log("  hide: turn the display off")
         log("  town [on|off]: only check for updates in towns and DI zones (default on)")
+        log("  dyna: list Dynamis [D] zone status in chat")
+        log("  dyna on|off: show or hide Dynamis [D] on the display (default on)")
         log("  size <n>: text size of the box (default 8)")
         log("  font <name>: font of the box (default Grammara)")
         log("  pos <x> <y>: move the box (or drag it with the mouse)")

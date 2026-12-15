@@ -5,9 +5,15 @@
         Domain Invasion  2m ago
         Escha - Zi'Tah  in progress
         Next: Escha - Ru'Aun
+        Dynamis [D]
+        Bastok  open 28m
+        San d'Oria  can't enter
+        Windurst  in 2m
 
     Zone colours: green = in progress, gold = starting soon,
     grey = unknown / no recent data, red = can't reach the server.
+    Dynamis colours: green = open, gold = opens within 10 minutes,
+    grey = closed or active but no longer enterable.
     Drag it by any of its text; the position is saved when you let go.
 ]]
 
@@ -34,6 +40,45 @@ local save_settings  -- function that saves the addon settings
 local box
 local visible = false
 local state = {location = nil, timestamp = 0}
+local dyna = {enabled = true, zones = nil, fetched = 0, err = nil}
+
+-- Minutes -> "28m" / "1h05m"
+local function short_minutes(mins)
+    mins = math.max(0, math.floor(mins))
+    if mins >= 60 then
+        return ('%dh%02dm'):format(math.floor(mins / 60), mins % 60)
+    end
+    return ('%dm'):format(mins)
+end
+
+-- "Dynamis - San d'Oria [D]" -> "San d'Oria"
+local function short_dyna_name(name)
+    return (name:gsub('^Dynamis%s*%-%s*', ''):gsub('%s*%[D%]%s*$', ''))
+end
+
+-- One Dynamis zone -> coloured line, counting forward from when the data was fetched.
+function M.dyna_line(zone, elapsed_minutes)
+    elapsed_minutes = elapsed_minutes or 0
+    local name = short_dyna_name(zone.name)
+    local status = zone.status
+    if status == 'open' then
+        local detail = zone.open_minutes and ('open ' .. short_minutes(zone.open_minutes + elapsed_minutes)) or 'open'
+        return cs(COL.active, name) .. '  ' .. cs(COL.dim, detail)
+    elseif status == 'no-entry' then
+        return cs(COL.dim, name) .. '  ' .. cs(COL.dim, "can't enter")
+    elseif status == 'closed' then
+        if zone.minutes_until then
+            local left = zone.minutes_until - elapsed_minutes
+            if left <= 0 then
+                return cs(COL.soon, name) .. '  ' .. cs(COL.dim, 'opening now')
+            end
+            local colour = left <= 10 and COL.soon or COL.dim
+            return cs(colour, name) .. '  ' .. cs(COL.dim, 'in ' .. short_minutes(left))
+        end
+        return cs(COL.dim, name) .. '  ' .. cs(COL.dim, 'closed')
+    end
+    return cs(COL.calm, name) .. '  ' .. cs(COL.dim, zone.message ~= '' and zone.message or status)
+end
 local drag
 
 -- "2m ago", "1h05m ago", "45s ago"; '' when there's no time.
@@ -103,7 +148,19 @@ local function render()
     local lines = {cs(COL.header, 'Domain Invasion') .. (age ~= '' and ('  ' .. cs(COL.dim, age)) or '')}
     lines[2] = cs(info.colour, info.zone) .. (info.status and ('  ' .. cs(COL.dim, info.status)) or '')
     if info.next_zone then
-        lines[3] = cs(COL.dim, 'Next: ') .. cs(COL.calm, info.next_zone)
+        lines[#lines + 1] = cs(COL.dim, 'Next: ') .. cs(COL.calm, info.next_zone)
+    end
+
+    if dyna.enabled then
+        if dyna.zones then
+            lines[#lines + 1] = cs(COL.header, 'Dynamis [D]')
+            local elapsed = (os.time() - dyna.fetched) / 60
+            for _, zone in ipairs(dyna.zones) do
+                lines[#lines + 1] = M.dyna_line(zone, elapsed)
+            end
+        elseif dyna.err then
+            lines[#lines + 1] = cs(COL.header, 'Dynamis [D]') .. '  ' .. cs(COL.error, 'unavailable')
+        end
     end
     box:text(table.concat(lines, '\n'))
 end
@@ -129,6 +186,21 @@ function M.init(hud_settings, saver)
     cfg = hud_settings
     save_settings = saver
     build()
+end
+
+function M.set_dyna(zones, fetched, err)
+    dyna.zones = zones
+    dyna.fetched = fetched or os.time()
+    dyna.err = err
+    render()
+end
+
+function M.dyna_enabled(on)
+    if on ~= nil then
+        dyna.enabled = on and true or false
+        render()
+    end
+    return dyna.enabled
 end
 
 function M.set(location, timestamp)

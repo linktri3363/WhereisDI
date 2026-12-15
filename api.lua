@@ -217,6 +217,71 @@ function M.get_mireu(server)
     return "Mireu last defeated "..disp_time(math.max(age, 0)).." ago."
 end
 
+-- Dynamis Divergence schedule from whereisdyna.dtrm.uk (same for every server).
+-- Returns a list of {name, status, message, open_minutes, minutes_until}, or nil plus a message.
+local dyna_endpoint = "https://whereisdyna.dtrm.uk/api/zones"
+
+-- "HH:MM" -> minutes after midnight
+local function clock_minutes(text)
+    if type(text) ~= 'string' then
+        return nil
+    end
+    local h, m = text:match("(%d+):(%d+)%s*$")
+    if not h then
+        return nil
+    end
+    return tonumber(h) * 60 + tonumber(m)
+end
+
+-- "Available in 1 hour 5 minutes" / "Available in 32 minutes" -> 65 / 32
+local function minutes_in(message)
+    if type(message) ~= 'string' or not message:lower():find("available in") then
+        return nil
+    end
+    local lower = message:lower()
+    local hours = tonumber(lower:match("(%d+)%s*hours?")) or 0
+    local mins = tonumber(lower:match("(%d+)%s*min")) or 0
+    if hours == 0 and mins == 0 and not lower:find("%d") then
+        return nil
+    end
+    return hours * 60 + mins
+end
+
+function M.get_dyna()
+    local code, body = get(dyna_endpoint)
+    if code ~= 200 or not body then
+        return nil, "Unable to contact the Dynamis tracker."
+    end
+    local ok, result = pcall(json.parse, body)
+    if not ok or type(result) ~= 'table' or type(result.zones) ~= 'table' then
+        return nil, "Dynamis tracker sent an unexpected response."
+    end
+
+    local now_min = clock_minutes(is_value(result.currentTime) and result.currentTime or nil)
+    local zones = {}
+    for _, z in ipairs(result.zones) do
+        if type(z) == 'table' and is_value(z.name) then
+            local zone = {
+                name = tostring(z.name),
+                status = is_value(z.status) and tostring(z.status) or 'unknown',
+                message = is_value(z.message) and tostring(z.message) or '',
+            }
+            local since = clock_minutes(is_value(z.openSince) and z.openSince or nil)
+            if since and now_min then
+                zone.open_minutes = (now_min - since) % 1440
+            end
+            zone.minutes_until = minutes_in(zone.message)
+            zones[#zones + 1] = zone
+        end
+    end
+    if #zones == 0 then
+        return nil, "Dynamis tracker has no zone data."
+    end
+    return zones
+end
+
+M._minutes_in = minutes_in
+
 function M.post_di_location(player, server, location)
     local _, player_hash, token = player_identity(player, res.servers[server].name)
     location = location:gsub("%W","")

@@ -6,6 +6,8 @@ local defaults = {
     popup_seconds = 30,
     -- Only check for DI updates in towns (each check briefly pauses the game)
     town_only = true,
+    -- Show the Dynamis Divergence schedule (whereisdyna.dtrm.uk) under the DI location
+    dyna = true,
     hud = {
         font = 'Grammara',
         size = 8,

@@ -1,7 +1,7 @@
 _addon.name = 'WhereisDI'
 _addon.author = 'Kosumi (Asura), fixes by Linktri (Asura)'
 _addon.commands = {'whereisdi','di'}
-_addon.version = '1.6'
+_addon.version = '1.7'
 _addon.language = 'English'
 
 require('luau')
@@ -29,7 +29,7 @@ local REFRESH_INTERVAL = 60
 -- Don't upload the same DI message again within this many seconds.
 local UPLOAD_COOLDOWN = 300
 
--- Zones where background checks run when town_only is on (Windower zone IDs).
+-- Zones where background checks run when town_only is on (Windower zone IDs): towns plus the DI zones.
 local TOWNS = {
     [230] = true, [231] = true, [232] = true, [233] = true,              -- San d'Oria, Chateau d'Oraguille
     [234] = true, [235] = true, [236] = true, [237] = true,              -- Bastok, Metalworks
@@ -42,6 +42,7 @@ local TOWNS = {
     [256] = true, [257] = true,                                          -- Adoulin
     [280] = true, [281] = true, [284] = true,                            -- Mog Garden, Leafallia, Celennia Memorial Library
     [70] = true,                                                         -- Chocobo Circuit
+    [288] = true, [289] = true, [291] = true,                            -- DI zones: Escha - Zi'Tah, Escha - Ru'Aun, Reisenjima
 }
 
 local settings = config.load(defaults)
@@ -147,7 +148,7 @@ windower.register_event('load','login',function ()
     end
 end)
 
--- Arriving in a town: check on the next tick instead of waiting up to a minute.
+-- Arriving in a town or DI zone: check on the next tick instead of waiting up to a minute.
 windower.register_event('zone change', function(new_id)
     if settings.town_only and TOWNS[new_id] then
         last_refresh = 0
@@ -259,7 +260,7 @@ windower.register_event('addon command', function(command, ...)
         end
         config.save(settings)
         if settings.town_only then
-            log("Background checks: towns only. (//di still checks anywhere.)")
+            log("Background checks: towns and DI zones only. (//di still checks anywhere.)")
         else
             log("Background checks: everywhere, once a minute.")
             last_refresh = 0
@@ -286,7 +287,7 @@ windower.register_event('addon command', function(command, ...)
         log("  popup [secs]: show the display when DI changes, then hide it (default, 30s)")
         log("  show: keep the display on screen all the time")
         log("  hide: turn the display off")
-        log("  town [on|off]: only check for updates in towns (default on)")
+        log("  town [on|off]: only check for updates in towns and DI zones (default on)")
         log("  size <n>: text size of the box (default 8)")
         log("  font <name>: font of the box (default Grammara)")
         log("  pos <x> <y>: move the box (or drag it with the mouse)")

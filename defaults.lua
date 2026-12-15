@@ -1,26 +1,14 @@
 local defaults = {
     send = true,
     show = false,
-    domain_invasion = {
+    hud = {
+        font = 'Grammara',
+        size = 8,
         pos = {
-            x = windower.get_windower_settings().ui_x_res / 4,
-            y = windower.get_windower_settings().ui_y_res / 2 - 36
+            x = math.floor(windower.get_windower_settings().ui_x_res / 4),
+            y = math.floor(windower.get_windower_settings().ui_y_res / 2 - 36),
         },
-        bg = {
-            alpha = 255
-        },
-        text = {
-            size = 11,
-            font = 'Consolas',
-            stroke = {
-                width = 1,
-                alpha = 200
-            }
-        },
-        padding = 10,
-        flags = {
-            bold = true
-        },
+        moved_from_old_box = false,
     },
 }
 return defaults

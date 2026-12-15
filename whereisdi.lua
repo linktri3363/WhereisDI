@@ -1,15 +1,15 @@
 _addon.name = 'WhereisDI'
 _addon.author = 'Kosumi (Asura), fixes by Linktri (Asura)'
 _addon.commands = {'whereisdi','di'}
-_addon.version = '1.3'
+_addon.version = '1.4'
 _addon.language = 'English'
 
 require('luau')
 require('strings')
 defaults = require('defaults')
-texts = require('texts')
 config = require('config')
 api = require('api')
+hud = require('hud')
 
 -- Unity leader DI message codes (Escha - Zi'Tah, Escha - Ru'Aun, Reisenjima)
 local status = { "0000002e,00000120,00000000,0000000a", "0000002d,00000120,00000000,00000000", "0000002f,00000120,00000000,00000000", "00000031,00000120,00000000,00000000",
@@ -30,7 +30,18 @@ local REFRESH_INTERVAL = 60
 local UPLOAD_COOLDOWN = 300
 
 local settings = config.load(defaults)
-local di_box = texts.new('${di_location} ${di_timer}', settings.domain_invasion, settings)
+
+-- 1.3 and earlier kept the box position under domain_invasion; carry it over once.
+if not settings.hud.moved_from_old_box then
+    local old = settings.domain_invasion
+    if type(old) == 'table' and type(old.pos) == 'table' and tonumber(old.pos.x) and tonumber(old.pos.y) then
+        settings.hud.pos.x, settings.hud.pos.y = tonumber(old.pos.x), tonumber(old.pos.y)
+    end
+    settings.hud.moved_from_old_box = true
+    config.save(settings)
+end
+
+hud.init(settings.hud, function() config.save(settings) end)
 
 local location
 local location_timestamp = 0
@@ -44,31 +55,6 @@ local function server_supported()
     return server_id ~= nil and type(res.servers[server_id]) == 'table' and res.servers[server_id].name ~= nil, server_id
 end
 
-local function box_time(time)
-    if not time or time < 0 then
-        return ''
-    end
-    local hours = math.floor(time / 3600)
-    local minutes = math.floor((time % 3600) / 60)
-    local seconds = math.floor(time % 60)
-
-    if hours > 0 then
-        return string.format("(%dh%dm)", hours, minutes)
-    elseif minutes > 0 then
-        return string.format("(%dm%ds)", minutes, seconds)
-    else
-        return string.format("(%ds)", seconds)
-    end
-end
-
-local function update_timer()
-    if location_timestamp and location_timestamp > 0 then
-        di_box.di_timer = box_time(os.time() - location_timestamp)
-    else
-        di_box.di_timer = ''
-    end
-end
-
 local function refresh_location()
     local ok, server_id = server_supported()
     if not ok then
@@ -78,8 +64,7 @@ local function refresh_location()
     local loc, timestamp = api.get_di_location(server_id)
     location = loc
     location_timestamp = timestamp or 0
-    di_box.di_location = location
-    update_timer()
+    hud.set(location, location_timestamp)
 end
 
 local function login()
@@ -97,7 +82,7 @@ local function login()
 
     if settings.show then
         refresh_location()
-        di_box:show()
+        hud.show()
     end
 end
 
@@ -110,7 +95,7 @@ windower.register_event('load','login',function ()
 end)
 
 windower.register_event('logout', function()
-    di_box:hide()
+    hud.hide()
 end)
 
 windower.register_event('chat message', function(message, player, mode, is_gm)
@@ -151,12 +136,13 @@ windower.register_event('prerender', function()
     if now - last_refresh >= REFRESH_INTERVAL then
         refresh_location()
     else
-        update_timer()
+        hud.tick()
     end
 end)
 
 windower.register_event('addon command', function(command, ...)
     command = command and command:lower() or 'status'
+    local args = {...}
     if command == 'send' then
         settings.send = not settings.send
         if settings.send then
@@ -174,19 +160,35 @@ windower.register_event('addon command', function(command, ...)
         settings.show = true
         config.save(settings)
         refresh_location()
-        di_box:show()
+        hud.show()
     elseif command == 'hide' then
         settings.show = false
         config.save(settings)
-        di_box:hide()
+        hud.hide()
+    elseif command == 'size' then
+        if not hud.size(args[1]) then
+            log("Usage: //di size <6-24>")
+        end
+    elseif command == 'font' then
+        local name = table.concat(args, ' ')
+        if not hud.font(name) then
+            log("Usage: //di font <font name>")
+        end
+    elseif command == 'pos' then
+        if not hud.pos(args[1], args[2]) then
+            log("Usage: //di pos <x> <y>")
+        end
     elseif command == 'help' then
         log("Whereisdi by Kosumi (Asura)")
-        log("Usage: //whereisdi or //di (send, mireu, show, hide)")
+        log("Usage: //whereisdi or //di (send, mireu, show, hide, size, font, pos)")
         log("  (none): //di by itself will show lastest known DI information")
         log("  send: toggle sending unity data to help other users")
         log("  mireu: get last known mireu pop time")
         log("  show: show the location data in a box")
         log("  hide: hide the location data box")
+        log("  size <n>: text size of the box (default 8)")
+        log("  font <name>: font of the box (default Grammara)")
+        log("  pos <x> <y>: move the box (or drag it with the mouse)")
     else
         local ok, server_id = server_supported()
         if ok then

@@ -1,7 +1,7 @@
 _addon.name = 'WhereisDI'
 _addon.author = 'Kosumi (Asura), fixes by Linktri (Asura)'
 _addon.commands = {'whereisdi','di'}
-_addon.version = '1.5'
+_addon.version = '1.6'
 _addon.language = 'English'
 
 require('luau')
@@ -28,6 +28,21 @@ end
 local REFRESH_INTERVAL = 60
 -- Don't upload the same DI message again within this many seconds.
 local UPLOAD_COOLDOWN = 300
+
+-- Zones where background checks run when town_only is on (Windower zone IDs).
+local TOWNS = {
+    [230] = true, [231] = true, [232] = true, [233] = true,              -- San d'Oria, Chateau d'Oraguille
+    [234] = true, [235] = true, [236] = true, [237] = true,              -- Bastok, Metalworks
+    [238] = true, [239] = true, [240] = true, [241] = true, [242] = true, -- Windurst, Heavens Tower
+    [243] = true, [244] = true, [245] = true, [246] = true,              -- Jeuno
+    [247] = true, [248] = true, [249] = true, [250] = true, [252] = true, -- Rabao, Selbina, Mhaura, Kazham, Norg
+    [26] = true,                                                         -- Tavnazian Safehold
+    [48] = true, [50] = true, [53] = true,                               -- Al Zahbi, Aht Urhgan Whitegate, Nashmau
+    [80] = true, [87] = true, [94] = true,                               -- [S] cities
+    [256] = true, [257] = true,                                          -- Adoulin
+    [280] = true, [281] = true, [284] = true,                            -- Mog Garden, Leafallia, Celennia Memorial Library
+    [70] = true,                                                         -- Chocobo Circuit
+}
 
 local settings = config.load(defaults)
 
@@ -66,6 +81,16 @@ local function popup()
         popup_until = os.time() + popup_length()
         hud.show()
     end
+end
+
+local function in_town()
+    local info = windower.ffxi.get_info()
+    return info ~= nil and TOWNS[info.zone] == true
+end
+
+-- Background checks are allowed here (always true unless town_only is on and we're outside a town).
+local function checks_allowed()
+    return not settings.town_only or in_town()
 end
 
 local function server_supported()
@@ -109,7 +134,7 @@ local function login()
     if settings.display == 'always' then
         hud.show()
     end
-    if settings.display ~= 'off' then
+    if settings.display ~= 'off' and checks_allowed() then
         refresh_location()
     end
 end
@@ -119,6 +144,13 @@ windower.register_event('load','login',function ()
     if info and info.logged_in then
         log('Thank you for using Whereisdi! Use command //di to get the latest location information.')
         coroutine.schedule(login, 5)
+    end
+end)
+
+-- Arriving in a town: check on the next tick instead of waiting up to a minute.
+windower.register_event('zone change', function(new_id)
+    if settings.town_only and TOWNS[new_id] then
+        last_refresh = 0
     end
 end)
 
@@ -168,7 +200,7 @@ windower.register_event('prerender', function()
         return
     end
 
-    if now - last_refresh >= REFRESH_INTERVAL then
+    if checks_allowed() and now - last_refresh >= REFRESH_INTERVAL then
         refresh_location()
     else
         hud.tick()
@@ -216,6 +248,22 @@ windower.register_event('addon command', function(command, ...)
         config.save(settings)
         hud.hide()
         log("Display: off. Use //di popup or //di show to turn it back on.")
+    elseif command == 'town' or command == 'towns' then
+        local arg = args[1] and args[1]:lower()
+        if arg == 'on' then
+            settings.town_only = true
+        elseif arg == 'off' then
+            settings.town_only = false
+        else
+            settings.town_only = not settings.town_only
+        end
+        config.save(settings)
+        if settings.town_only then
+            log("Background checks: towns only. (//di still checks anywhere.)")
+        else
+            log("Background checks: everywhere, once a minute.")
+            last_refresh = 0
+        end
     elseif command == 'size' then
         if not hud.size(args[1]) then
             log("Usage: //di size <6-24>")
@@ -231,13 +279,14 @@ windower.register_event('addon command', function(command, ...)
         end
     elseif command == 'help' then
         log("Whereisdi by Kosumi (Asura)")
-        log("Usage: //whereisdi or //di (send, mireu, popup, show, hide, size, font, pos)")
+        log("Usage: //whereisdi or //di (send, mireu, popup, show, hide, town, size, font, pos)")
         log("  (none): //di by itself will show lastest known DI information")
         log("  send: toggle sending unity data to help other users")
         log("  mireu: get last known mireu pop time")
         log("  popup [secs]: show the display when DI changes, then hide it (default, 30s)")
         log("  show: keep the display on screen all the time")
         log("  hide: turn the display off")
+        log("  town [on|off]: only check for updates in towns (default on)")
         log("  size <n>: text size of the box (default 8)")
         log("  font <name>: font of the box (default Grammara)")
         log("  pos <x> <y>: move the box (or drag it with the mouse)")

@@ -1,7 +1,7 @@
 # Whereisdi - Domain Invasion Tracker Addon for Windower
 
 **Author:**  Kosumi (Asura), fixes by Linktri (Asura)<br>
-**Version:**  1.5<br>
+**Version:**  1.6<br>
 **Date:** December 15, 2026<br>
 
 ## Description
@@ -30,9 +30,10 @@ Windower addon for getting the current location of the Domain Invasion. The data
 4. popup [seconds]: (default) the display pops up for 30 seconds whenever the DI location or status changes, then hides itself. Add a number to change how long it stays up.
 5. show: keep the DI display on screen all the time
 6. hide: turn the display off completely
-7. size: text size of the display (6-24, default 8)
-8. font: font of the display (default Grammara)
-9. pos: move the display to an x y position (you can also drag it with the mouse)
+7. town [on|off]: only check for DI updates while you're in a town (on by default). `//di` by itself still checks anywhere.
+8. size: text size of the display (6-24, default 8)
+9. font: font of the display (default Grammara)
+10. pos: move the display to an x y position (you can also drag it with the mouse)
 
 ### Example Commands
 ```
@@ -43,6 +44,7 @@ Windower addon for getting the current location of the Domain Invasion. The data
 //di popup 60   *Same, but stay up for 60s*
 //di show       *Keep the display on screen*
 //di hide       *Turn the display off*
+//di town off   *Check for updates everywhere, not just in towns*
 //di size 10    *Make the display text bigger*
 //di pos 400 300  *Move the display*
 ```
@@ -73,6 +75,12 @@ For the purpose of tracking the Domain Invasion location for each server, this a
 Data is only sent to whereisdi when a unity message is received that corresponds to one of the Unity leaders messages about Domain Invasion. Player names are hashed before they are sent, so they are not stored as plain text. Note that the hash is unsalted: anyone with a list of character names could hash them and match the results, so treat this as light pseudonymization rather than true anonymity.
 
 You can opt out of providing data to whereisdi.com by entering the command `//di send`.
+
+## Changes in 1.6 (Linktri)
+
+* Each check for a new DI location briefly pauses the game while it waits for the server, so by default the addon now only checks while you're in a town (all cities, outposts like Selbina and Norg, Whitegate, Adoulin, Tavnazian Safehold, the [S] cities, Mog Garden, Leafallia, Celennia Memorial Library and Chocobo Circuit). It checks right away when you arrive in a town, then once a minute.
+* `//di town` toggles this; `//di town off` checks everywhere as in 1.5.
+* Uploading DI messages from Unity chat still works anywhere.
 
 ## Changes in 1.5 (Linktri)
 

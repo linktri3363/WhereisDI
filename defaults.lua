@@ -4,6 +4,8 @@ local defaults = {
     -- always: stay on screen; off: never show
     display = 'popup',
     popup_seconds = 30,
+    -- Only check for DI updates in towns (each check briefly pauses the game)
+    town_only = true,
     hud = {
         font = 'Grammara',
         size = 8,

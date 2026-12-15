@@ -1,8 +1,16 @@
 require("socket")
 require("strings")
+local http = require("socket.http")
 local https = require("ssl.https")
+local ltn12 = require("ltn12")
 local json = require("parse")
 local sha = require("sha2")
+
+-- LuaSocket requests are blocking: the game waits until the server answers.
+-- A short timeout keeps a slow or dead server from freezing the client.
+local REQUEST_TIMEOUT = 5
+https.TIMEOUT = REQUEST_TIMEOUT
+http.TIMEOUT = REQUEST_TIMEOUT
 
 local search_endpoint = "https://api.whereisdi.com/items/di_location?fields=date_created,location.*&sort=-date_created&limit=1&filter[server][_eq]="
 local location_endpoint = "https://api.whereisdi.com/items/di_location"
@@ -21,157 +29,200 @@ local function dump(o)
     else
        return tostring(o)
     end
- end
-
-local M = { }
-
-function M.login(player, server_id, server_name)
-    local user = sha.sha256(player.."@"..server_name)
-    local player_hash = string.sub(user, 1, 42)
-    local token = sha.sha256(user)
-    local body = '{"first_name":"Player '..player_hash..'", "server":"'..server_id..'", "email":"'..user..'", "token":"'..token..'", "role":"8a1a1e19-4eb4-4779-8c1a-4024f40ed4b4"}'
-    
-    post(user_endpoint, "", body)
 end
 
-function M.get_di_location(server)
-    local message = ''
-    local timestamp = 0
-    local endpoint = search_endpoint..server
+-- Helpers ------------------------------------------------------------------
 
-    local code, body = get(endpoint)
+local function is_value(v)
+    return v ~= nil and v ~= json.null
+end
 
-    if code == 200 then
-        local result = json.parse(body)
-        result = result.data
-        if next(result) ~= nil then
-            -- Not Nil
-            result = result[1]
-            local age = request_age(result["date_created"])
-            local max_age = result["location"]["max_age"]
+-- Seconds to add to a time read as local to get UTC-based epoch time.
+-- Uses os.date('!*t') instead of os.date('%z'), which some Windows setups
+-- return as a zone name ("Eastern Standard Time") rather than "-0500".
+local function utc_offset(t)
+    local local_t = os.date('*t', t)
+    local utc_t = os.date('!*t', t)
+    utc_t.isdst = local_t.isdst
+    return os.difftime(os.time(local_t), os.time(utc_t))
+end
 
-            if age > max_age then
-                message = "Location unknown (no recent data received)"
-            else
-                message = result["location"]["en_us"]
-                timestamp = convert_to_timestamp(result["date_created"])
-            end
-        else -- Nil
-            message = "No location results available."
-        end
-    else -- not 200
-        message = "Unable to contact location server."
+-- Parses an ISO 8601 UTC time ("2024-03-28T12:34:56.789Z", milliseconds
+-- optional) into epoch seconds. Returns nil if the text isn't a date.
+local function convert_to_timestamp(date)
+    if type(date) ~= 'string' then
+        return nil
     end
-
-    return message, timestamp;
-end
-
-function M.get_mireu(server)
-    local message = ''
-    local endpoint = mireu_endpoint..server
-    
-    local code, body = get(endpoint)
-
-    if code == 200 then
-        local result = json.parse(body)
-        result = result.data
-        if next(result) ~= nil then
-            -- Not Nil
-            result = result[1]
-            local age = request_age(result["date_created"])
-
-            -- Convert to time stamp
-            message = "Mireu last defeated "..disp_time(age).." ago."
-        else -- Nil
-            message = "Unable to get last Mireu death time."
-        end
-    else -- not 200
-        message = "Unable to contact location server."
+    local year, month, day, hour, min, sec = date:match("^(%d+)%-(%d+)%-(%d+)T(%d+):(%d+):(%d+)")
+    if not year then
+        return nil
     end
-
-    return message;
+    local as_local = os.time({
+        year = tonumber(year), month = tonumber(month), day = tonumber(day),
+        hour = tonumber(hour), min = tonumber(min), sec = tonumber(sec),
+    })
+    if not as_local then
+        return nil
+    end
+    return as_local + utc_offset(as_local)
 end
 
-function M.post_di_location(player, server, location)
-    local user = sha.sha256(player.."@"..res.servers[server].name)
-    local player_hash = string.sub(user, 1, 42)
-    local token = sha.sha256(user)
-    location = location:gsub("%W","")
-    local body = '{"player":"Player '..player_hash..'", "server":"'..server..'", "location":"'..location..'"}'
-
-    post(location_endpoint, token, body)
+local function request_age(r_date)
+    local timestamp = convert_to_timestamp(r_date)
+    if not timestamp then
+        return nil, nil
+    end
+    return os.difftime(os.time(), timestamp), timestamp
 end
 
--- API Functions
-
-function get(url)
-    local body, code, headers, status = https.request(url)
-    return code, body    
+local function disp_time(time)
+    local days = math.floor(time / 86400)
+    local hours = math.floor((time % 86400) / 3600)
+    local minutes = math.floor((time % 3600) / 60)
+    local seconds = math.floor(time % 60)
+    return string.format("%d days, %d hours, %d minutes, %d seconds", days, hours, minutes, seconds)
 end
 
-function post(endpoint, token, body)
+local function user_agent()
+    return "whereisdi/"..tostring(_addon and _addon.version or "unknown")
+end
+
+-- HTTP -----------------------------------------------------------------------
+
+local function get(url)
+    local response_body = {}
+    local ok, res, code = pcall(https.request, {
+        url = url,
+        method = "GET",
+        headers = { ["user-agent"] = user_agent() },
+        sink = ltn12.sink.table(response_body),
+    })
+    if not ok or not res then
+        if debug then log("GET failed: "..tostring(ok and code or res)) end
+        return nil, nil
+    end
+    return code, table.concat(response_body)
+end
+
+local function post(endpoint, token, body)
     local response_body = {}
 
     if debug then
         log("Body: "..body)
     end
 
-    endpoint_header = {
-        ["user-agent"] = "whereisdi/".._addon.version,
+    local headers = {
+        ["user-agent"] = user_agent(),
         ["content-type"] = "application/json",
         ["content-length"] = tostring(body:len()),
-    };
-
-    if token ~= nil then
-        endpoint_header["authorization"] = "Bearer "..token
-    end
-
-    local res, code, response_headers = https.request{
-        url = endpoint;
-        method = "POST";
-        headers = endpoint_header;
-        source = ltn12.source.string(body);
-        sink = ltn12.sink.table(response_body);
     }
 
+    if token ~= nil and token ~= "" then
+        headers["authorization"] = "Bearer "..token
+    end
+
+    local ok, res, code = pcall(https.request, {
+        url = endpoint,
+        method = "POST",
+        headers = headers,
+        source = ltn12.source.string(body),
+        sink = ltn12.sink.table(response_body),
+    })
+
+    if not ok then
+        if debug then log("POST failed: "..tostring(res)) end
+        return nil, nil
+    end
+
     if debug then
-        log("Code: "..code)
+        log("Code: "..tostring(code))
         log("Response: "..dump(response_body))
     end
 
     return code, response_body
 end
 
-function convert_to_timestamp(date)
-    local request = date
-    local pattern = "(%d+)%-(%d+)%-(%d+)T(%d+):(%d+):(%d+)%.(%d+)"
-    local xyear, xmonth, xday, xhour, xminute, xseconds, xmillies, xoffset = request:match(pattern)
-    local convertedTimestamp = os.time({year = xyear, month = xmonth, day = xday, hour = xhour, min = xminute, sec = xseconds})
-    local timezone = os.date('%z')
-    local signum, hours, minutes = timezone:match '([+-])(%d%d)(%d%d)'
-
-    if signum == '+' then
-        convertedTimestamp = convertedTimestamp + (hours * 60 * 60) + (minutes * 60)
-    else
-        convertedTimestamp = convertedTimestamp - (hours * 60 * 60) - (minutes * 60)
+-- Fetches a URL and returns the first record in its "data" array,
+-- or nil plus a message for the player.
+local function fetch_first_record(url)
+    local code, body = get(url)
+    if code ~= 200 or not body then
+        return nil, "Unable to contact location server."
     end
 
-    return convertedTimestamp
+    local ok, result = pcall(json.parse, body)
+    if not ok or type(result) ~= 'table' or type(result.data) ~= 'table' then
+        return nil, "Location server sent an unexpected response."
+    end
+
+    local record = result.data[1]
+    if type(record) ~= 'table' then
+        return nil, nil
+    end
+    return record
 end
 
-function request_age(r_date)
-    local convertedTimestamp = convert_to_timestamp(r_date)
-    local now = os.time()
+-- Public API -----------------------------------------------------------------
 
-    return os.difftime(now, convertedTimestamp)
+local M = { }
+
+-- Exposed for testing.
+M._convert_to_timestamp = convert_to_timestamp
+M._disp_time = disp_time
+
+local function player_identity(player, server_name)
+    local user = sha.sha256(player.."@"..server_name)
+    return user, string.sub(user, 1, 42), sha.sha256(user)
 end
 
-function disp_time(time)
-    local days = math.floor(time/86400)
-    local hours = math.floor(math.mod(time, 86400)/3600)
-    local minutes = math.floor(math.mod(time,3600)/60)
-    local seconds = math.floor(math.mod(time,60))
-    return string.format("%d days, %d hours, %d minutes, %d seconds", days, hours, minutes, seconds)
-end  
+function M.login(player, server_id, server_name)
+    local user, player_hash, token = player_identity(player, server_name)
+    local body = '{"first_name":"Player '..player_hash..'", "server":"'..server_id..'", "email":"'..user..'", "token":"'..token..'", "role":"8a1a1e19-4eb4-4779-8c1a-4024f40ed4b4"}'
+
+    post(user_endpoint, nil, body)
+end
+
+function M.get_di_location(server)
+    local record, err = fetch_first_record(search_endpoint..server)
+    if not record then
+        return err or "No location results available.", 0
+    end
+
+    local loc = record["location"]
+    if type(loc) ~= 'table' or not is_value(loc["en_us"]) then
+        return "Location unknown (no recent data received)", 0
+    end
+
+    local age, timestamp = request_age(record["date_created"])
+    local max_age = tonumber(loc["max_age"])
+
+    if not age or (max_age and age > max_age) then
+        return "Location unknown (no recent data received)", 0
+    end
+
+    return tostring(loc["en_us"]), timestamp
+end
+
+function M.get_mireu(server)
+    local record, err = fetch_first_record(mireu_endpoint..server)
+    if not record then
+        return err or "Unable to get last Mireu death time."
+    end
+
+    local age = request_age(record["date_created"])
+    if not age then
+        return "Unable to get last Mireu death time."
+    end
+
+    return "Mireu last defeated "..disp_time(math.max(age, 0)).." ago."
+end
+
+function M.post_di_location(player, server, location)
+    local _, player_hash, token = player_identity(player, res.servers[server].name)
+    location = location:gsub("%W","")
+    local body = '{"player":"Player '..player_hash..'", "server":"'..server..'", "location":"'..location..'"}'
+
+    post(location_endpoint, token, body)
+end
 
 return M

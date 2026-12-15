@@ -1,5 +1,6 @@
 local defaults = {
     send = true,
+    show = false,
     domain_invasion = {
         pos = {
             x = windower.get_windower_settings().ui_x_res / 4,
@@ -20,7 +21,6 @@ local defaults = {
         flags = {
             bold = true
         },
-        show = false,
     },
 }
 return defaults

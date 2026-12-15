@@ -84,6 +84,12 @@ function M.parse(location)
     return {zone = zone, status = status, next_zone = next_zone, colour = colour}
 end
 
+-- True when the text names an actual DI location (not an error or "unknown").
+function M.is_location(location)
+    local info = M.parse(location)
+    return info.colour ~= COL.dim and info.colour ~= COL.error
+end
+
 local function render()
     if not box then
         return

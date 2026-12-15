@@ -1,7 +1,7 @@
 # Whereisdi - Domain Invasion Tracker Addon for Windower
 
 **Author:**  Kosumi (Asura), fixes by Linktri (Asura)<br>
-**Version:**  1.4<br>
+**Version:**  1.5<br>
 **Date:** December 15, 2026<br>
 
 ## Description
@@ -27,26 +27,31 @@ Windower addon for getting the current location of the Domain Invasion. The data
 1. send: toggles opting in/out of sending Domain Invasion location data.
 2. mireu: get the last known Mireu completed time.
 3. help: displays help.
-4. show: show the DI display on screen (remembered between sessions; checks for a new location once a minute)
-5. hide: hide the DI display
-6. size: text size of the display (6-24, default 8)
-7. font: font of the display (default Grammara)
-8. pos: move the display to an x y position (you can also drag it with the mouse)
+4. popup [seconds]: (default) the display pops up for 30 seconds whenever the DI location or status changes, then hides itself. Add a number to change how long it stays up.
+5. show: keep the DI display on screen all the time
+6. hide: turn the display off completely
+7. size: text size of the display (6-24, default 8)
+8. font: font of the display (default Grammara)
+9. pos: move the display to an x y position (you can also drag it with the mouse)
 
 ### Example Commands
 ```
 //di            *Get latest available DI location*
 //di send       *Toggle providing Unity data to whereisdi.com*
 //di mireu      *Get the last known Mireu defeated time*
-//di show       *Show a box displaying DI location*
-//di hide       *Hide the DI location box*
+//di popup      *Pop the display up for 30s when DI changes (default)*
+//di popup 60   *Same, but stay up for 60s*
+//di show       *Keep the display on screen*
+//di hide       *Turn the display off*
 //di size 10    *Make the display text bigger*
 //di pos 400 300  *Move the display*
 ```
 
 ## On-screen display
 
-`//di show` puts a small display on screen in the EnemyBar2 style (bold outlined text, no background box):
+By default the display pops up for 30 seconds whenever DI moves to a new zone or changes status (for example from "starting soon" to "in progress"), then hides itself. It also pops up when you log in and when you type `//di`. Server errors and "unknown" results don't make it pop up. Use `//di show` to keep it on screen, or `//di hide` to turn it off.
+
+It's drawn in the EnemyBar2 style (bold outlined text, no background box):
 
 ```
 Domain Invasion  2m ago
@@ -68,6 +73,12 @@ For the purpose of tracking the Domain Invasion location for each server, this a
 Data is only sent to whereisdi when a unity message is received that corresponds to one of the Unity leaders messages about Domain Invasion. Player names are hashed before they are sent, so they are not stored as plain text. Note that the hash is unsalted: anyone with a list of character names could hash them and match the results, so treat this as light pseudonymization rather than true anonymity.
 
 You can opt out of providing data to whereisdi.com by entering the command `//di send`.
+
+## Changes in 1.5 (Linktri)
+
+* The display is now on by default in popup mode: it appears for 30 seconds when the DI location or status changes, then hides.
+* `//di popup [seconds]`, `//di show` (always on) and `//di hide` (off) choose the mode; the choice is saved.
+* While the display is on in either mode, the addon checks for a new location once a minute.
 
 ## Changes in 1.4 (Linktri)
 

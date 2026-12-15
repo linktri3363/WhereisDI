@@ -1,7 +1,7 @@
 _addon.name = 'WhereisDI'
 _addon.author = 'Kosumi (Asura), fixes by Linktri (Asura)'
 _addon.commands = {'whereisdi','di'}
-_addon.version = '1.4'
+_addon.version = '1.5'
 _addon.language = 'English'
 
 require('luau')
@@ -41,6 +41,11 @@ if not settings.hud.moved_from_old_box then
     config.save(settings)
 end
 
+local MODES = {popup = true, always = true, off = true}
+if not MODES[settings.display] then
+    settings.display = 'popup'
+end
+
 hud.init(settings.hud, function() config.save(settings) end)
 
 local location
@@ -48,6 +53,20 @@ local location_timestamp = 0
 local last_refresh = 0
 local last_timer_update = 0
 local last_upload = {}  -- [code] = os.time() of last upload
+local last_known      -- last real DI location text, to spot changes
+local popup_until = 0 -- popup mode: hide the display after this time
+
+local function popup_length()
+    return math.max(1, tonumber(settings.popup_seconds) or 30)
+end
+
+-- Popup mode: show the display for a while (restarts the timer if already showing).
+local function popup()
+    if settings.display == 'popup' then
+        popup_until = os.time() + popup_length()
+        hud.show()
+    end
+end
 
 local function server_supported()
     local info = windower.ffxi.get_info()
@@ -65,6 +84,13 @@ local function refresh_location()
     location = loc
     location_timestamp = timestamp or 0
     hud.set(location, location_timestamp)
+
+    -- A new zone or a change of status ("starting soon" -> "in progress") counts as a change.
+    -- Errors and "unknown" don't, so a brief server hiccup won't pop the display up.
+    if hud.is_location(loc) and loc ~= last_known then
+        last_known = loc
+        popup()
+    end
 end
 
 local function login()
@@ -80,9 +106,11 @@ local function login()
     end
     api.login(player.name, server_id, res.servers[server_id].name)
 
-    if settings.show then
-        refresh_location()
+    if settings.display == 'always' then
         hud.show()
+    end
+    if settings.display ~= 'off' then
+        refresh_location()
     end
 end
 
@@ -96,6 +124,8 @@ end)
 
 windower.register_event('logout', function()
     hud.hide()
+    popup_until = 0
+    last_known = nil
 end)
 
 windower.register_event('chat message', function(message, player, mode, is_gm)
@@ -124,7 +154,7 @@ end)
 
 -- Runs every frame; work is throttled to once per second.
 windower.register_event('prerender', function()
-    if not settings.show then
+    if settings.display == 'off' then
         return
     end
     local now = os.time()
@@ -133,10 +163,19 @@ windower.register_event('prerender', function()
     end
     last_timer_update = now
 
+    local info = windower.ffxi.get_info()
+    if not (info and info.logged_in) then
+        return
+    end
+
     if now - last_refresh >= REFRESH_INTERVAL then
         refresh_location()
     else
         hud.tick()
+    end
+
+    if settings.display == 'popup' and hud.is_visible() and now >= popup_until then
+        hud.hide()
     end
 end)
 
@@ -157,14 +196,26 @@ windower.register_event('addon command', function(command, ...)
             log(api.get_mireu(server_id))
         end
     elseif command == 'show' then
-        settings.show = true
+        settings.display = 'always'
+        config.save(settings)
+        hud.show()
+        refresh_location()
+        log("Display: always on screen.")
+    elseif command == 'popup' or command == 'auto' then
+        local secs = tonumber(args[1])
+        if secs then
+            settings.popup_seconds = math.max(1, math.min(600, math.floor(secs)))
+        end
+        settings.display = 'popup'
         config.save(settings)
         refresh_location()
-        hud.show()
+        popup()
+        log(("Display: pops up for %d seconds when the DI location changes."):format(popup_length()))
     elseif command == 'hide' then
-        settings.show = false
+        settings.display = 'off'
         config.save(settings)
         hud.hide()
+        log("Display: off. Use //di popup or //di show to turn it back on.")
     elseif command == 'size' then
         if not hud.size(args[1]) then
             log("Usage: //di size <6-24>")
@@ -180,20 +231,22 @@ windower.register_event('addon command', function(command, ...)
         end
     elseif command == 'help' then
         log("Whereisdi by Kosumi (Asura)")
-        log("Usage: //whereisdi or //di (send, mireu, show, hide, size, font, pos)")
+        log("Usage: //whereisdi or //di (send, mireu, popup, show, hide, size, font, pos)")
         log("  (none): //di by itself will show lastest known DI information")
         log("  send: toggle sending unity data to help other users")
         log("  mireu: get last known mireu pop time")
-        log("  show: show the location data in a box")
-        log("  hide: hide the location data box")
+        log("  popup [secs]: show the display when DI changes, then hide it (default, 30s)")
+        log("  show: keep the display on screen all the time")
+        log("  hide: turn the display off")
         log("  size <n>: text size of the box (default 8)")
         log("  font <name>: font of the box (default Grammara)")
         log("  pos <x> <y>: move the box (or drag it with the mouse)")
     else
         local ok, server_id = server_supported()
         if ok then
-            location = api.get_di_location(server_id)
+            refresh_location()
             log(location)
+            popup()
         end
     end
 end)

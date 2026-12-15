@@ -1,6 +1,9 @@
 local defaults = {
     send = true,
-    show = false,
+    -- popup: show for a short time when the DI location changes (default)
+    -- always: stay on screen; off: never show
+    display = 'popup',
+    popup_seconds = 30,
     hud = {
         font = 'Grammara',
         size = 8,

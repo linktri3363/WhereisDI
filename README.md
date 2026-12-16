@@ -30,7 +30,7 @@ Type `//di config` or click the small **DI** button (bottom-left, in a row with 
 * **Top:** live status: the DI location, which Dynamis [D] zones are open (or the next one to open), and when the last check ran / whether checks run where you are.
 * **Display:** mode (pop up on changes / always / off), pop-up length, Dynamis on or off, font, text size, a **Show it** preview button, and a **Reset** button for the display position.
 * **Checking:** towns-and-DI-zones only, a **Check** button that checks right now, and sharing DI reports.
-* **DI button:** show or hide it, lock it in place.
+* **One-Touch Button:** show or hide the DI button, lock it in place.
 
 Click a setting to change it; for choices and fonts, right-click goes back one. Hover a setting to see what it does. Drag the title bar to move the panel. `//di button` shows or hides the DI button (`//di button lock|unlock|reset`).
 

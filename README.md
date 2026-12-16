@@ -1,7 +1,7 @@
 # Whereisdi - Domain Invasion Tracker Addon for Windower
 
 **Author:**  Kosumi (Asura), fixes by Linktri (Asura)<br>
-**Version:**  1.9<br>
+**Version:**  1.10<br>
 **Date:** December 15, 2026<br>
 
 ## Description
@@ -69,6 +69,8 @@ Click a setting to change it; for choices and fonts, right-click goes back one. 
 
 By default the display pops up for 30 seconds whenever DI moves to a new zone or changes status (for example from "starting soon" to "in progress"), then hides itself. It also pops up when you log in and when you type `//di`. Server errors and "unknown" results don't make it pop up. Use `//di show` to keep it on screen, or `//di hide` to turn it off.
 
+**Idle:** if you do nothing for 5 minutes (no keys, mouse, chat or commands, and your character doesn't move or change status), the addon stops checking and the display just says `Domain Invasion  Idle`. As soon as you do anything it checks again right away. This can't be turned off, so an AFK character never keeps pinging the sites.
+
 It's drawn in the EnemyBar2 style (bold outlined text, no background box):
 
 ```
@@ -98,6 +100,11 @@ For the purpose of tracking the Domain Invasion location for each server, this a
 Data is only sent to whereisdi when a unity message is received that corresponds to one of the Unity leaders messages about Domain Invasion. Player names are hashed before they are sent, so they are not stored as plain text. Note that the hash is unsalted: anyone with a list of character names could hash them and match the results, so treat this as light pseudonymization rather than true anonymity.
 
 You can opt out of providing data to whereisdi.com by entering the command `//di send`.
+
+## Changes in 1.10 (Linktri)
+
+* Idle: after 5 minutes with no activity (keys, mouse, typed chat or commands, zoning, or your character moving or changing status), background checks stop and the display shows "Idle". Any activity resumes checks immediately. Always on; there is no setting for it.
+* The control panel's status line shows when you're idle.
 
 ## Changes in 1.9 (Linktri)
 

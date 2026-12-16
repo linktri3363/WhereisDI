@@ -206,6 +206,7 @@ function Panel.status_text()
     -- Checks
     local where = info.checks_here and (GREEN .. 'checks run here') or (GOLD .. 'no checks here (not a town or DI zone)')
     local last = info.last_refresh > 0 and ('last check ' .. ago(now - info.last_refresh)) or 'not checked yet'
+    if info.idle then where = GOLD .. 'idle 5 min, no checks until you do something' end
     if settings.display == 'off' then where = DIM .. 'display off, no checks' end
     lines[3] = DIM .. last .. '  ' .. where
     return table.concat(lines, '\n')

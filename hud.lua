@@ -41,6 +41,7 @@ local box
 local visible = false
 local state = {location = nil, timestamp = 0}
 local dyna = {enabled = true, zones = nil, fetched = 0, err = nil}
+local idle = false
 
 -- Minutes -> "28m" / "1h05m"
 local function short_minutes(mins)
@@ -145,6 +146,11 @@ local function render()
     if not box then
         return
     end
+    if idle then
+        -- No checks while idle, so the old data could be wrong: just say so.
+        box:text(cs(COL.header, 'Domain Invasion') .. '  ' .. cs(COL.dim, 'Idle'))
+        return
+    end
     local info = M.parse(state.location)
     local age = ''
     if state.timestamp and state.timestamp > 0 then
@@ -208,6 +214,16 @@ function M.dyna_enabled(on)
     end
     return dyna.enabled
 end
+
+function M.set_idle(on)
+    on = on and true or false
+    if on ~= idle then
+        idle = on
+        render()
+    end
+end
+
+function M.is_idle() return idle end
 
 -- For the control panel's status lines
 function M.status()

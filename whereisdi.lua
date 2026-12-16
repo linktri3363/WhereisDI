@@ -1,7 +1,7 @@
 _addon.name = 'WhereisDI'
 _addon.author = 'Kosumi (Asura), fixes by Linktri (Asura)'
 _addon.commands = {'whereisdi','di'}
-_addon.version = '1.9'
+_addon.version = '1.10'
 _addon.language = 'English'
 
 require('luau')
@@ -79,6 +79,16 @@ local DYNA_STALE = 600 -- keep showing the last good Dynamis data this long afte
 
 local preview_until = 0 -- control panel preview: show the display until this time, whatever the mode
 
+-- Idle: no input or character activity for this long stops background checks.
+local IDLE_AFTER = 300
+local last_activity = os.time()
+local idle = false
+local last_me              -- last seen position/status of your character, to notice movement
+
+local function activity()
+    last_activity = os.time()
+end
+
 local function popup_length()
     return math.max(1, tonumber(settings.popup_seconds) or 30)
 end
@@ -99,6 +109,27 @@ end
 -- Background checks are allowed here (always true unless town_only is on and we're outside a town).
 local function checks_allowed()
     return not settings.town_only or in_town()
+end
+
+-- Called once a second: notice your character moving or changing status, and switch idle on/off.
+local function update_idle(now)
+    local me = windower.ffxi.get_mob_by_target and windower.ffxi.get_mob_by_target('me')
+    if me then
+        local x, y, st = math.floor((me.x or 0) * 10), math.floor((me.y or 0) * 10), me.status
+        if last_me and (last_me.x ~= x or last_me.y ~= y or last_me.status ~= st) then
+            last_activity = now
+        end
+        last_me = {x = x, y = y, status = st}
+    end
+
+    local now_idle = now - last_activity >= IDLE_AFTER
+    if now_idle ~= idle then
+        idle = now_idle
+        hud.set_idle(idle)
+        if not idle then
+            last_refresh = 0   -- back from idle: check on the next tick
+        end
+    end
 end
 
 local function server_supported()
@@ -175,6 +206,7 @@ local function login()
     if not player then
         return
     end
+    activity()
     api.login(player.name, server_id, res.servers[server_id].name)
     panel.build_button()
 
@@ -248,7 +280,7 @@ function actions.reset_pos()
 end
 
 function actions.status()
-    return {last_refresh = last_refresh, checks_here = checks_allowed()}
+    return {last_refresh = last_refresh, checks_here = checks_allowed(), idle = idle}
 end
 
 panel.init({settings = settings, save = function() config.save(settings) end, hud = hud, actions = actions})
@@ -262,7 +294,21 @@ windower.register_event('load','login',function ()
 end)
 
 -- Arriving in a town or DI zone: check on the next tick instead of waiting up to a minute.
+-- Anything you do counts as activity: keys, the mouse, typed chat or commands, zoning.
+windower.register_event('keyboard', function(dik, down)
+    if down then activity() end
+end)
+
+windower.register_event('mouse', function()
+    activity()
+end)
+
+windower.register_event('outgoing text', function()
+    activity()
+end)
+
 windower.register_event('zone change', function(new_id)
+    activity()
     if settings.town_only and TOWNS[new_id] then
         last_refresh = 0
     end
@@ -327,7 +373,9 @@ windower.register_event('prerender', function()
         return
     end
 
-    if checks_allowed() and now - last_refresh >= REFRESH_INTERVAL then
+    update_idle(now)
+
+    if not idle and checks_allowed() and now - last_refresh >= REFRESH_INTERVAL then
         refresh_location()
     else
         hud.tick()
@@ -339,6 +387,7 @@ windower.register_event('prerender', function()
 end)
 
 windower.register_event('addon command', function(command, ...)
+    activity()
     command = command and command:lower() or 'status'
     local args = {...}
     if command == 'send' then

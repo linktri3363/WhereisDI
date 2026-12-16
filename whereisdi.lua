@@ -314,6 +314,8 @@ windower.register_event('zone change', function(new_id)
     end
 end)
 
+windower.register_event('unload', function() panel.hide_button() end)   -- leave LinkUI's button dock
+
 windower.register_event('logout', function()
     hud.hide()
     panel.close()

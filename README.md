@@ -25,7 +25,7 @@ Windower addon for getting the current location of the Domain Invasion. The data
 
 ## Control panel
 
-Type `//di config` or click the small **DI** button (bottom-left, next to EnemyBar2's and Hub's buttons) to open the control panel. It's built on LinkUI, like MacroBuilder and EnemyBar2's settings window.
+Type `//di config` or click the small **DI** button (bottom-left, in a row with the Hub, EB2, SB and Trust buttons; drop it next to any of them and it snaps flush beside, above or below) to open the control panel. It's built on LinkUI, like MacroBuilder and EnemyBar2's settings window.
 
 * **Top:** live status: the DI location, which Dynamis [D] zones are open (or the next one to open), and when the last check ran / whether checks run where you are.
 * **Display:** mode (pop up on changes / always / off), pop-up length, Dynamis on or off, font, text size, a **Show it** preview button, and a **Reset** button for the display position.

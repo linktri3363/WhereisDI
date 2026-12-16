@@ -336,10 +336,12 @@ function Panel.tick() if state.open then render() end end
 function Panel.refresh() if state.open then render() end end
 
 --------------------------------------------------------------------------------------------------
--- The "DI" button: same shape, size, colors and font as Hub's and EB2's buttons.
+-- The "DI" button: same shape, size, colors and font as the Hub, EB2, SB and Trust buttons, and
+-- snaps to them when dropped nearby (LinkUI's button dock).
 -- Drag it to move it (unless locked); a click (less than 3 pixels of movement) opens the panel.
 --------------------------------------------------------------------------------------------------
-local BW, BH = 40, 20
+local BW, BH = ui.BUTTON_W, ui.BUTTON_H
+local DOCK_NAME = 'DI'
 local press_pos
 local button
 button = ui.window{
@@ -358,32 +360,39 @@ button = ui.window{
             button:place()
             Panel.toggle()
         else
+            p.x, p.y = ui.dock.snap(DOCK_NAME, p.x, p.y, BW, BH)
+            button:place()
+            ui.dock.set(DOCK_NAME, p.x, p.y, BW, BH)
             save()
         end
     end,
 }
 Panel.button = button
 
--- Starting spot: right of EB2's button, which sits right of Hub's (bottom-left, above the compass).
+-- Starting spot: last in the row Hub 110, EB2 160, SB 210, Trust 260, DI 310 (46 wide, 4 apart),
+-- bottom-left above the compass.
 function Panel.default_button_pos()
     local ws = windower.get_windower_settings and windower.get_windower_settings() or {}
-    return {x = 198, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
+    return {x = 310, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
 end
 
 function Panel.build_button()
     button:clear()
     local c = cfg()
     if not c.button or not tonumber(c.button.x) or c.button.x < -5000 then c.button = Panel.default_button_pos() end
-    if c.show_button == false then button:close(); return end
+    -- the old starting spot (x 198) is now SB's: move to the new one
+    if c.button.x == 198 and c.button.y == Panel.default_button_pos().y then c.button = Panel.default_button_pos(); save() end
+    if c.show_button == false then button:close(); ui.dock.set(DOCK_NAME); return end
     local info = windower.ffxi.get_info()
-    if not (info and info.logged_in) then button:close(); return end
-    button:add('b', 0, 0, BW, BH, {color = C.bar, text = GOLD .. ' DI', text_dy = 2,
+    if not (info and info.logged_in) then button:close(); ui.dock.set(DOCK_NAME); return end
+    button:add('b', 0, 0, BW, BH, {color = C.bar, text = GOLD .. 'DI', center = true,
         on_click = c.button_locked and function() Panel.toggle() end or nil})
     button:open()
     button:apply_visibility()
+    ui.dock.set(DOCK_NAME, c.button.x, c.button.y, BW, BH)
 end
 
-function Panel.hide_button() button:close() end
+function Panel.hide_button() button:close(); ui.dock.set(DOCK_NAME) end
 
 windower.register_event('mouse', function(kind, x, y, delta, blocked)
     if blocked then return end

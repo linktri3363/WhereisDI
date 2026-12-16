@@ -1,7 +1,7 @@
 _addon.name = 'WhereisDI'
 _addon.author = 'Kosumi (Asura), fixes by Linktri (Asura)'
 _addon.commands = {'whereisdi','di'}
-_addon.version = '1.8'
+_addon.version = '1.9'
 _addon.language = 'English'
 
 require('luau')
@@ -10,6 +10,7 @@ defaults = require('defaults')
 config = require('config')
 api = require('api')
 hud = require('hud')
+panel = require('panel')
 
 -- Unity leader DI message codes (Escha - Zi'Tah, Escha - Ru'Aun, Reisenjima)
 local status = { "0000002e,00000120,00000000,0000000a", "0000002d,00000120,00000000,00000000", "0000002f,00000120,00000000,00000000", "00000031,00000120,00000000,00000000",
@@ -75,6 +76,8 @@ local popup_until = 0 -- popup mode: hide the display after this time
 local dyna_open = {}  -- [zone name] = true for Dynamis zones open at the last check
 local dyna_fetched = 0
 local DYNA_STALE = 600 -- keep showing the last good Dynamis data this long after a failed check
+
+local preview_until = 0 -- control panel preview: show the display until this time, whatever the mode
 
 local function popup_length()
     return math.max(1, tonumber(settings.popup_seconds) or 30)
@@ -173,6 +176,7 @@ local function login()
         return
     end
     api.login(player.name, server_id, res.servers[server_id].name)
+    panel.build_button()
 
     if settings.display == 'always' then
         hud.show()
@@ -181,6 +185,73 @@ local function login()
         refresh_location()
     end
 end
+
+--------------------------------------------------------------------------------------------------
+-- Actions shared by the chat commands and the control panel
+--------------------------------------------------------------------------------------------------
+local actions = {}
+
+function actions.set_display(mode)
+    if not MODES[mode] then return end
+    settings.display = mode
+    config.save(settings)
+    if mode == 'always' then
+        hud.show()
+        refresh_location()
+    elseif mode == 'off' then
+        if os.time() >= preview_until then hud.hide() end
+    else
+        refresh_location()
+        popup()
+    end
+end
+
+function actions.set_popup_seconds(n)
+    n = tonumber(n)
+    if not n then return end
+    settings.popup_seconds = math.max(1, math.min(600, math.floor(n)))
+    config.save(settings)
+end
+
+function actions.set_town(on)
+    settings.town_only = on and true or false
+    config.save(settings)
+    if not settings.town_only then last_refresh = 0 end
+end
+
+function actions.set_dyna(on)
+    settings.dyna = on and true or false
+    config.save(settings)
+    hud.dyna_enabled(settings.dyna)
+    if settings.dyna then refresh_dyna() end
+end
+
+function actions.set_send(on)
+    settings.send = on and true or false
+    config.save(settings)
+end
+
+function actions.check_now()
+    refresh_location()
+    if settings.display == 'popup' then popup() end
+    panel.message('Checked: ' .. tostring(location))
+end
+
+function actions.preview()
+    preview_until = os.time() + popup_length()
+    hud.show()
+end
+
+function actions.reset_pos()
+    hud.pos(defaults.hud.pos.x, defaults.hud.pos.y)
+    actions.preview()
+end
+
+function actions.status()
+    return {last_refresh = last_refresh, checks_here = checks_allowed()}
+end
+
+panel.init({settings = settings, save = function() config.save(settings) end, hud = hud, actions = actions})
 
 windower.register_event('load','login',function ()
     local info = windower.ffxi.get_info()
@@ -199,6 +270,8 @@ end)
 
 windower.register_event('logout', function()
     hud.hide()
+    panel.close()
+    panel.hide_button()
     popup_until = 0
     last_known = nil
 end)
@@ -229,14 +302,25 @@ end)
 
 -- Runs every frame; work is throttled to once per second.
 windower.register_event('prerender', function()
-    if settings.display == 'off' then
-        return
-    end
     local now = os.time()
     if now == last_timer_update then
         return
     end
     last_timer_update = now
+    panel.tick()
+
+    -- A preview from the control panel ends on its own, whatever the mode.
+    if preview_until > 0 and now >= preview_until then
+        preview_until = 0
+        if settings.display == 'off' or (settings.display == 'popup' and now >= popup_until) then
+            hud.hide()
+        end
+    end
+
+    if settings.display == 'off' then
+        if preview_until > 0 then hud.tick() end
+        return
+    end
 
     local info = windower.ffxi.get_info()
     if not (info and info.logged_in) then
@@ -249,7 +333,7 @@ windower.register_event('prerender', function()
         hud.tick()
     end
 
-    if settings.display == 'popup' and hud.is_visible() and now >= popup_until then
+    if settings.display == 'popup' and hud.is_visible() and now >= popup_until and now >= preview_until then
         hud.hide()
     end
 end)
@@ -258,64 +342,62 @@ windower.register_event('addon command', function(command, ...)
     command = command and command:lower() or 'status'
     local args = {...}
     if command == 'send' then
-        settings.send = not settings.send
+        actions.set_send(not settings.send)
         if settings.send then
             log("Sending unity data: enabled. Thank you for contributing!")
         else
             log("Disabled sending unity data.")
         end
-        config.save(settings)
     elseif command == 'mireu' then
         local ok, server_id = server_supported()
         if ok then
             log(api.get_mireu(server_id))
         end
-    elseif command == 'show' then
-        settings.display = 'always'
+    elseif command == 'config' or command == 'cp' or command == 'panel' or command == 'ui' then
+        panel.toggle()
+    elseif command == 'button' then
+        local sub = args[1] and args[1]:lower()
+        local c = settings.panel
+        if sub == 'lock' or sub == 'unlock' then
+            c.button_locked = (sub == 'lock')
+        elseif sub == 'reset' then
+            c.button = panel.default_button_pos()
+        else
+            c.show_button = c.show_button == false
+        end
         config.save(settings)
-        hud.show()
-        refresh_location()
+        panel.build_button()
+        log("DI button: " .. (c.show_button and "shown" or "hidden") .. (c.button_locked and ", locked." or "."))
+    elseif command == 'show' then
+        actions.set_display('always')
         log("Display: always on screen.")
     elseif command == 'popup' or command == 'auto' then
-        local secs = tonumber(args[1])
-        if secs then
-            settings.popup_seconds = math.max(1, math.min(600, math.floor(secs)))
+        if tonumber(args[1]) then
+            actions.set_popup_seconds(args[1])
         end
-        settings.display = 'popup'
-        config.save(settings)
-        refresh_location()
-        popup()
+        actions.set_display('popup')
         log(("Display: pops up for %d seconds when the DI location changes."):format(popup_length()))
     elseif command == 'hide' then
-        settings.display = 'off'
-        config.save(settings)
-        hud.hide()
+        actions.set_display('off')
         log("Display: off. Use //di popup or //di show to turn it back on.")
     elseif command == 'town' or command == 'towns' then
         local arg = args[1] and args[1]:lower()
         if arg == 'on' then
-            settings.town_only = true
+            actions.set_town(true)
         elseif arg == 'off' then
-            settings.town_only = false
+            actions.set_town(false)
         else
-            settings.town_only = not settings.town_only
+            actions.set_town(not settings.town_only)
         end
-        config.save(settings)
         if settings.town_only then
             log("Background checks: towns and DI zones only. (//di still checks anywhere.)")
         else
             log("Background checks: everywhere, once a minute.")
-            last_refresh = 0
         end
     elseif command == 'dyna' or command == 'dynamis' then
         local arg = args[1] and args[1]:lower()
         if arg == 'on' or arg == 'off' then
-            settings.dyna = (arg == 'on')
-            config.save(settings)
-            hud.dyna_enabled(settings.dyna)
-            if settings.dyna then
-                refresh_dyna()
-            end
+            actions.set_dyna(arg == 'on')
             log("Dynamis [D] on the display: " .. arg .. ".")
         else
             local zones, err = api.get_dyna()
@@ -346,7 +428,8 @@ windower.register_event('addon command', function(command, ...)
         end
     elseif command == 'help' then
         log("Whereisdi by Kosumi (Asura)")
-        log("Usage: //whereisdi or //di (send, mireu, dyna, popup, show, hide, town, size, font, pos)")
+        log("Usage: //whereisdi or //di (config, send, mireu, dyna, popup, show, hide, town, size, font, pos, button)")
+        log("  config: open the control panel (or click the DI button)")
         log("  (none): //di by itself will show lastest known DI information")
         log("  send: toggle sending unity data to help other users")
         log("  mireu: get last known mireu pop time")
@@ -359,6 +442,7 @@ windower.register_event('addon command', function(command, ...)
         log("  size <n>: text size of the box (default 8)")
         log("  font <name>: font of the box (default Grammara)")
         log("  pos <x> <y>: move the box (or drag it with the mouse)")
+        log("  button [lock|unlock|reset]: show/hide, lock or reset the DI button")
     else
         local ok, server_id = server_supported()
         if ok then
@@ -367,4 +451,5 @@ windower.register_event('addon command', function(command, ...)
             popup()
         end
     end
+    panel.refresh()
 end)

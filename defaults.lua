@@ -17,5 +17,15 @@ local defaults = {
         },
         moved_from_old_box = false,
     },
+    -- Control panel (//di config) and the DI button that opens it
+    panel = {
+        pos = {
+            x = math.floor(windower.get_windower_settings().ui_x_res / 2 - 200),
+            y = math.floor(windower.get_windower_settings().ui_y_res / 2 - 260),
+        },
+        button = {x = -9999, y = 0},
+        show_button = true,
+        button_locked = false,
+    },
 }
 return defaults

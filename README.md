@@ -1,7 +1,7 @@
 # Whereisdi - Domain Invasion Tracker Addon for Windower
 
 **Author:**  Kosumi (Asura), fixes by Linktri (Asura)<br>
-**Version:**  1.8<br>
+**Version:**  1.9<br>
 **Date:** December 15, 2026<br>
 
 ## Description
@@ -23,18 +23,31 @@ Windower addon for getting the current location of the Domain Invasion. The data
 
 **Abbreviation:** `//di`
 
+## Control panel
+
+Type `//di config` or click the small **DI** button (bottom-left, next to EnemyBar2's and Hub's buttons) to open the control panel. It's built on LinkUI, like MacroBuilder and EnemyBar2's settings window.
+
+* **Top:** live status: the DI location, which Dynamis [D] zones are open (or the next one to open), and when the last check ran / whether checks run where you are.
+* **Display:** mode (pop up on changes / always / off), pop-up length, Dynamis on or off, font, text size, a **Show it** preview button, and a **Reset** button for the display position.
+* **Checking:** towns-and-DI-zones only, a **Check** button that checks right now, and sharing DI reports.
+* **DI button:** show or hide it, lock it in place.
+
+Click a setting to change it; for choices and fonts, right-click goes back one. Hover a setting to see what it does. Drag the title bar to move the panel. `//di button` shows or hides the DI button (`//di button lock|unlock|reset`).
+
 ## Commands
-1. send: toggles opting in/out of sending Domain Invasion location data.
-2. mireu: get the last known Mireu completed time.
-3. dyna: list the Dynamis Divergence [D] zones and their status in chat. `//di dyna on` / `//di dyna off` shows or hides them on the display (on by default).
-4. help: displays help.
-5. popup [seconds]: (default) the display pops up for 30 seconds whenever the DI location or status changes, then hides itself. Add a number to change how long it stays up.
-6. show: keep the DI display on screen all the time
-7. hide: turn the display off completely
-8. town [on|off]: only check for DI updates while you're in a town or a DI zone (Escha - Zi'Tah, Escha - Ru'Aun, Reisenjima). On by default. `//di` by itself still checks anywhere.
-9. size: text size of the display (6-24, default 8)
-10. font: font of the display (default Grammara)
-11. pos: move the display to an x y position (you can also drag it with the mouse)
+1. config: open the control panel.
+2. send: toggles opting in/out of sending Domain Invasion location data.
+3. mireu: get the last known Mireu completed time.
+4. dyna: list the Dynamis Divergence [D] zones and their status in chat. `//di dyna on` / `//di dyna off` shows or hides them on the display (on by default).
+5. help: displays help.
+6. popup [seconds]: (default) the display pops up for 30 seconds whenever the DI location or status changes, then hides itself. Add a number to change how long it stays up.
+7. show: keep the DI display on screen all the time
+8. hide: turn the display off completely
+9. town [on|off]: only check for DI updates while you're in a town or a DI zone (Escha - Zi'Tah, Escha - Ru'Aun, Reisenjima). On by default. `//di` by itself still checks anywhere.
+10. size: text size of the display (6-24, default 8)
+11. font: font of the display (default Grammara)
+12. pos: move the display to an x y position (you can also drag it with the mouse)
+13. button [lock|unlock|reset]: show or hide the DI button, lock it, or move it back to its starting spot
 
 ### Example Commands
 ```
@@ -42,6 +55,7 @@ Windower addon for getting the current location of the Domain Invasion. The data
 //di send       *Toggle providing Unity data to whereisdi.com*
 //di mireu      *Get the last known Mireu defeated time*
 //di dyna       *List Dynamis [D] zone status in chat*
+//di config     *Open the control panel*
 //di popup      *Pop the display up for 30s when DI changes (default)*
 //di popup 60   *Same, but stay up for 60s*
 //di show       *Keep the display on screen*
@@ -84,6 +98,11 @@ For the purpose of tracking the Domain Invasion location for each server, this a
 Data is only sent to whereisdi when a unity message is received that corresponds to one of the Unity leaders messages about Domain Invasion. Player names are hashed before they are sent, so they are not stored as plain text. Note that the hash is unsalted: anyone with a list of character names could hash them and match the results, so treat this as light pseudonymization rather than true anonymity.
 
 You can opt out of providing data to whereisdi.com by entering the command `//di send`.
+
+## Changes in 1.9 (Linktri)
+
+* Control panel (`//di config` or the DI button), built on LinkUI 1.2.0: live status plus every setting, with Check now, Preview and Reset buttons.
+* Each line of the display is now one color: the time or status matches its zone ("Bastok  open 46m" is all green), and "2m ago" matches the Domain Invasion title.
 
 ## Changes in 1.8 (Linktri)
 

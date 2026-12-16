@@ -61,23 +61,29 @@ function M.dyna_line(zone, elapsed_minutes)
     elapsed_minutes = elapsed_minutes or 0
     local name = short_dyna_name(zone.name)
     local status = zone.status
+    local colour, detail
     if status == 'open' then
-        local detail = zone.open_minutes and ('open ' .. short_minutes(zone.open_minutes + elapsed_minutes)) or 'open'
-        return cs(COL.active, name) .. '  ' .. cs(COL.dim, detail)
+        colour = COL.active
+        detail = zone.open_minutes and ('open ' .. short_minutes(zone.open_minutes + elapsed_minutes)) or 'open'
     elseif status == 'no-entry' then
-        return cs(COL.dim, name) .. '  ' .. cs(COL.dim, "can't enter")
+        colour, detail = COL.dim, "can't enter"
     elseif status == 'closed' then
         if zone.minutes_until then
             local left = zone.minutes_until - elapsed_minutes
             if left <= 0 then
-                return cs(COL.soon, name) .. '  ' .. cs(COL.dim, 'opening now')
+                colour, detail = COL.soon, 'opening now'
+            else
+                colour = left <= 10 and COL.soon or COL.dim
+                detail = 'in ' .. short_minutes(left)
             end
-            local colour = left <= 10 and COL.soon or COL.dim
-            return cs(colour, name) .. '  ' .. cs(COL.dim, 'in ' .. short_minutes(left))
+        else
+            colour, detail = COL.dim, 'closed'
         end
-        return cs(COL.dim, name) .. '  ' .. cs(COL.dim, 'closed')
+    else
+        colour, detail = COL.calm, (zone.message ~= '' and zone.message or status)
     end
-    return cs(COL.calm, name) .. '  ' .. cs(COL.dim, zone.message ~= '' and zone.message or status)
+    -- The time/status is drawn in the zone's colour so each line reads as one item.
+    return cs(colour, name .. '  ' .. detail)
 end
 local drag
 
@@ -145,8 +151,8 @@ local function render()
         age = M.age_text(os.time() - state.timestamp)
     end
 
-    local lines = {cs(COL.header, 'Domain Invasion') .. (age ~= '' and ('  ' .. cs(COL.dim, age)) or '')}
-    lines[2] = cs(info.colour, info.zone) .. (info.status and ('  ' .. cs(COL.dim, info.status)) or '')
+    local lines = {cs(COL.header, 'Domain Invasion' .. (age ~= '' and ('  ' .. age) or ''))}
+    lines[2] = cs(info.colour, info.zone .. (info.status and ('  ' .. info.status) or ''))
     if info.next_zone then
         lines[#lines + 1] = cs(COL.dim, 'Next: ') .. cs(COL.calm, info.next_zone)
     end
@@ -202,6 +208,17 @@ function M.dyna_enabled(on)
     end
     return dyna.enabled
 end
+
+-- For the control panel's status lines
+function M.status()
+    return {location = state.location, timestamp = state.timestamp,
+        dyna_zones = dyna.zones, dyna_fetched = dyna.fetched, dyna_err = dyna.err, dyna_enabled = dyna.enabled}
+end
+M.colours = COL
+M.short_dyna_name = short_dyna_name
+
+-- Set by the control panel: returns true when (x, y) is over the panel, so clicks there don't drag the display.
+M.blocker = nil
 
 function M.set(location, timestamp)
     state.location = location
@@ -266,6 +283,9 @@ end
 -- Drag by the text: press on it, move, let go to save.
 windower.register_event('mouse', function(kind, x, y, delta, blocked)
     if blocked or not visible or not box then
+        return
+    end
+    if kind == 1 and M.blocker and M.blocker(x, y) then
         return
     end
     if kind == 1 and box:hover(x, y) then

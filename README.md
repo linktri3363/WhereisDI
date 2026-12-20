@@ -108,7 +108,7 @@ You can opt out of providing data to whereisdi.com by entering the command `//di
 
 ## Changes in 1.9 (Linktri)
 
-* Control panel (`//di config` or the DI button), built on LinkUI 1.2.0: live status plus every setting, with Check now, Preview and Reset buttons.
+* Control panel (`//di config` or the DI button), built on LinkUI 1.5.0: live status plus every setting, with Check now, Preview and Reset buttons.
 * Each line of the display is now one color: the time or status matches its zone ("Bastok  open 46m" is all green), and "2m ago" matches the Domain Invasion title.
 
 ## Changes in 1.8 (Linktri)
